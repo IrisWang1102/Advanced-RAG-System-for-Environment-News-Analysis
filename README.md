@@ -186,6 +186,12 @@ The Assignment 1 README already emphasized using the same embedding model and co
 ## 7. Dataset and ChromaDB Generation
 
 ### 7.1 Dataset
+Download the dataset
+
+Download from Kaggle:
+
+Guardian environment-related news:
+https://www.kaggle.com/datasets/beridzeg45/guardian-environment-related-news
 
 Place the CSV file here:
 
