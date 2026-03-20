@@ -169,6 +169,8 @@ OPENAI_EMBEDDING_MODEL=text-embedding-3-small
 CHROMA_COLLECTION=guardian_env_news_v1
 ANONYMIZED_TELEMETRY=False
 CHROMA_TELEMETRY=False
+CHROMA_COLLECTION=guardian_env_news_v1
+CHROMA_DIR=chroma_db
 ```
 
 ### Notes
