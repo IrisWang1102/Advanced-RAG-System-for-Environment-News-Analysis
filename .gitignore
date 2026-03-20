@@ -1,0 +1,22 @@
+# Dataset
+/data/
+
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environments
+venv/
+.env
+
+# Chroma / vector DB
+chroma_db/
+*.sqlite3
+*.bin
+*.pickle
+
+# Outputs
+outputs/
+
+# OS
+.DS_Store
