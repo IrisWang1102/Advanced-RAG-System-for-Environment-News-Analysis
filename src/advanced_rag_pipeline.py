@@ -37,7 +37,7 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 COLLECTION_NAME = os.getenv("CHROMA_COLLECTION", "guardian_env_news_v1")
 MODEL_NAME = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 EMBEDDING_MODEL = os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")
-RETRIEVER_K = int(os.getenv("ASSIGNMENT4_RETRIEVER_K", "8"))
+RETRIEVER_K = int(os.getenv("RAG_RETRIEVER_K", "8"))
 
 
 TEST_QUESTIONS = [
@@ -379,7 +379,7 @@ def build_graph_lora():
 def save_graph_mermaid(app):
     graph_obj = app.get_graph()
     mermaid_text = graph_obj.draw_mermaid()
-    out_path = os.path.join(OUTPUT_DIR, "assignment4_graph.mmd")
+    out_path = os.path.join(OUTPUT_DIR, "advanced_rag_graph.mmd")
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(mermaid_text)
     return out_path, mermaid_text
@@ -399,7 +399,7 @@ def run_one_question(app, question: str):
 def main():
     print("main is running")
 
-    parser = argparse.ArgumentParser(description="Assignment 4 multi-agent RAG for environment news")
+    parser = argparse.ArgumentParser(description="Advanced RAG pipeline for environmental news")
     parser.add_argument("--mode", choices=["base", "lora"], default="base")
     args = parser.parse_args()
 
@@ -412,8 +412,8 @@ def main():
         app = build_graph_lora()
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    jsonl_path = os.path.join(OUTPUT_DIR, f"assignment4_{args.mode}_outputs_{ts}.jsonl")
-    md_path = os.path.join(OUTPUT_DIR, f"assignment4_{args.mode}_outputs_{ts}.md")
+    jsonl_path = os.path.join(OUTPUT_DIR, f"advanced_rag_{args.mode}_outputs_{ts}.jsonl")
+    md_path = os.path.join(OUTPUT_DIR, f"advanced_rag_{args.mode}_outputs_{ts}.md")
 
     results = []
     for q in TEST_QUESTIONS:
@@ -424,7 +424,7 @@ def main():
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     with open(md_path, "w", encoding="utf-8") as f:
-        f.write(f"# Assignment 4 Multi-Agent RAG Test Runs ({args.mode})\n\n")
+        f.write(f"# Advanced RAG Evaluation Runs ({args.mode})\n\n")
         for i, row in enumerate(results, start=1):
             f.write(f"## Test {i}\n\n")
             f.write(f"**Question**\n\n{row['question']}\n\n")

@@ -37,8 +37,8 @@ COLLECTION_NAME = os.getenv("CHROMA_COLLECTION", "guardian_env_news_v1")
 
 OUTPUT_DIR = os.path.join(PROJECT_ROOT, "outputs")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
-OUTPUT_MD_PATH = os.path.join(OUTPUT_DIR, "base_llm_basic_RAG_outputs.md")
-OUTPUT_JSONL_PATH = os.path.join(OUTPUT_DIR, "base_llm_basic_RAG_outputs.jsonl")
+OUTPUT_MD_PATH = os.path.join(OUTPUT_DIR, "rag_baseline_evaluation_outputs.md")
+OUTPUT_JSONL_PATH = os.path.join(OUTPUT_DIR, "rag_baseline_evaluation_outputs.jsonl")
 
 MODEL_NAME = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 EMBEDDING_MODEL = os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")

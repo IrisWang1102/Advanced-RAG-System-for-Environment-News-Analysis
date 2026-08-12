@@ -2,7 +2,18 @@ import os
 import json
 from datetime import datetime
 
-from assignment4_multi_agent_rag import build_graph, run_one_question
+from advanced_rag_pipeline import build_graph, run_one_question
+
+import os
+import json
+import argparse
+from datetime import datetime
+
+from advanced_rag_pipeline import (
+    build_graph_base,
+    build_graph_lora,
+    run_one_question,
+)
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUTPUT_DIR = os.path.join(PROJECT_ROOT, "outputs")
@@ -20,7 +31,7 @@ TEST_QUESTIONS = [
 def main():
     print("main is running")
 
-    parser = argparse.ArgumentParser(description="Assignment 4 multi-agent RAG for environment news")
+    parser = argparse.ArgumentParser(description="Run evaluation questions through the advanced RAG pipeline")
     parser.add_argument("--mode", choices=["base", "lora"], default="base")
     args = parser.parse_args()
 
@@ -33,8 +44,8 @@ def main():
         app = build_graph_lora()
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    jsonl_path = os.path.join(OUTPUT_DIR, f"assignment4_{args.mode}_outputs_{ts}.jsonl")
-    md_path = os.path.join(OUTPUT_DIR, f"assignment4_{args.mode}_outputs_{ts}.md")
+    jsonl_path = os.path.join(OUTPUT_DIR, f"advanced_rag_{args.mode}_test_outputs_{ts}.jsonl")
+    md_path = os.path.join(OUTPUT_DIR, f"advanced_rag_{args.mode}_test_outputs_{ts}.md")
 
     results = []
     for q in TEST_QUESTIONS:
@@ -45,7 +56,7 @@ def main():
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     with open(md_path, "w", encoding="utf-8") as f:
-        f.write(f"# Assignment 4 Multi-Agent RAG Test Runs ({args.mode})\n\n")
+        f.write(f"# Advanced RAG Test Runs ({args.mode})\n\n")
         for i, row in enumerate(results, start=1):
             f.write(f"## Test {i}\n\n")
             f.write(f"**Question**\n\n{row['question']}\n\n")
@@ -56,3 +67,7 @@ def main():
 
     print(f"Saved JSONL results to: {jsonl_path}")
     print(f"Saved Markdown results to: {md_path}")
+
+
+if __name__ == "__main__":
+    main()

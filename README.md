@@ -1,611 +1,438 @@
-# MLDS424 Final Stitching Project
+# Advanced Agentic RAG for Environmental News
 
-## Advanced Multi-Agent RAG with a LoRA Fine-Tuned Relevance Agent
+An advanced Retrieval-Augmented Generation (RAG) system for question answering over **6,500+ Guardian environmental news chunks**, combining query rewriting, persistent vector retrieval, document relevance grading, and grounded answer generation.
 
-**Author:** Yinghong Wang
+The project explores a central RAG design problem: **retrieval alone does not guarantee that the context passed to an LLM is relevant**. To address this, the system introduces an explicit relevance-grading stage and compares a general-purpose LLM grader with a **LoRA fine-tuned lightweight relevance classifier**.
 
----
+## Why This Project Matters
 
-## 1. Project Overview
+Standard RAG pipelines can retrieve semantically similar but partially irrelevant documents and pass them directly to the answer generator. This can introduce noisy context and make generation quality dependent on raw retrieval performance.
 
-This final stitching project combines the work from:
+This project separates retrieval from relevance judgment:
 
-* **Assignment 1:** Simple RAG with ChromaDB
-* **Assignment 2:** Prompt engineering
-* **Assignment 3:** LoRA fine-tuning
-* **Assignment 4:** Multi-agent advanced RAG
+1. retrieve candidate documents from a vector database;
+2. explicitly evaluate whether each document is relevant to the question;
+3. generate an answer only from the selected context.
 
-The final system is an **advanced agentic RAG pipeline for environment news question answering**. It uses:
+It also explores **small-model specialization within an LLM workflow** by fine-tuning a lightweight model for the constrained relevance-classification task instead of relying exclusively on a general-purpose LLM at every stage.
 
-* a **persistent Chroma vector database**
-* multiple **LLM-based agents**
-* a **LoRA fine-tuned model** as one of the agents
-* a simple **CLI-style front end**
+## Architecture
 
-The project domain is **Guardian environment-related news** from late 2023 to early 2024. This time range is useful because some of the content is beyond the base model’s knowledge window, making retrieval necessary for grounded answers.
+```mermaid
+flowchart TD
+    A[User Question] --> B[Query Rewrite]
+    B --> C[ChromaDB Retriever]
+    C --> D{Relevance Grader}
 
----
+    D -->|Base Mode| E[General-Purpose LLM Grader]
+    D -->|LoRA Mode| F[LoRA Fine-Tuned SmolLM2 Grader]
 
-## 2. Final System Design
+    E --> G[Selected Documents]
+    F --> G
 
-The final advanced RAG pipeline is:
+    G --> H[Grounded Answer Generator]
+    H --> I[Final Answer]
+```
+
+The core workflow is:
 
 ```text
 User Question
-   ↓
-Query Rewrite Agent
-   ↓
-Retriever (ChromaDB)
-   ↓
-Document Grader Agent
-   ↓
-Final Answer Generator
+      ↓
+Query Rewrite
+      ↓
+ChromaDB Retrieval
+      ↓
+Document Relevance Grading
+      ├── Base LLM Grader
+      └── LoRA Fine-Tuned Grader
+      ↓
+Selected Context
+      ↓
+Grounded Answer Generation
 ```
 
-### Agents used
+## Key Features
 
-1. **Query Rewrite Agent**
+* **Multi-stage RAG workflow** with explicit retrieval, grading, and generation stages
+* **Query rewriting** to convert conversational questions into retrieval-oriented queries
+* **Persistent ChromaDB vector store** containing 6,500+ environmental-news chunks
+* **Document-level relevance filtering** before answer generation
+* Two interchangeable relevance-grading strategies:
 
-   * rewrites the user question into a retrieval-friendly search query
+  * general-purpose LLM grader
+  * LoRA fine-tuned lightweight classifier
+* **Grounded generation** constrained to selected retrieved context
+* Graceful fallback behavior when relevance filtering becomes overly restrictive
+* Comparative evaluation across four LLM/RAG configurations
+* Structured intermediate outputs for inspecting retrieval and grading behavior
 
-2. **Retriever**
+## Dataset and Knowledge Base
 
-   * retrieves top-k chunks from the Chroma vector database
+The knowledge base is built from the **Guardian Environment-Related News** dataset available on Kaggle.
 
-3. **Document Grader Agent**
+The project focuses on environmental news from approximately **November 2023 through January 2024**.
 
-   * filters retrieved chunks for relevance
-   * supports two versions:
+During ingestion:
 
-     * **base LLM grader**
-     * **LoRA fine-tuned relevance grader**
+* articles are loaded and filtered to the target time period;
+* text is split into retrieval-friendly chunks;
+* chunks are embedded using `text-embedding-3-small`;
+* embeddings are stored in a persistent local ChromaDB collection.
 
-4. **Final Answer Generator**
+The resulting vector store contains **6,575 document chunks** and can be reloaded across sessions without rebuilding the embeddings.
 
-   * answers using only the selected chunks
-
-This multi-agent design extends the basic RAG workflow from Assignment 1 into a more interpretable and more selective pipeline.
-
----
-
-## 3. LoRA Fine-Tuned Agent
-
-In Assignment 3, LoRA was originally used for a classification task with a small language model. For the final stitching project, that LoRA workflow was adapted into a **document relevance classifier**:
-
-* **Base model:** `HuggingFaceTB/SmolLM2-360M-Instruct`
-* **Task:** classify `(question, document)` pairs as:
-
-  * `yes`
-  * `no`
-
-The fine-tuned LoRA model is used as the **document grader agent** inside the advanced RAG pipeline.
-
-This design was chosen because a small LoRA model is better suited to a short, structured yes/no classification task than to long-form answer generation. The Assignment 3 README already established the LoRA workflow with SmolLM2 and PEFT; this project reuses that workflow for relevance grading.
-
----
-
-## 4. Repository Structure
-
-Based on the final project layout, the repository is organized as follows:
-
-```text
-stitching-project-IrisWang1102/
-│
-├── .venv/                                   # local virtual environment (not committed)
-├── chroma_db/                               # persistent Chroma database
-│   ├── chroma.sqlite3
-│   └── ...                                  # Chroma internal files
-├── data/
-│   └── guardian_environment_news.csv        # environment news dataset
-├── outputs/
-│   ├── smollm2-relevance-lora/              # saved LoRA adapter
-│   ├── assignment4_base_outputs_*.jsonl
-│   ├── assignment4_base_outputs_*.md
-│   ├── assignment4_lora_outputs_*.jsonl
-│   ├── assignment4_lora_outputs_*.md
-│   ├── assignment4_graph.mmd
-│   ├── base_llm_basic_RAG_outputs.jsonl
-│   └── base_llm_basic_RAG_outputs.md
-│
-├── src/
-│   ├── assignment4_multi_agent_rag.py       # final advanced RAG pipeline
-│   ├── base_llm_basic_RAG.py                # Base LLM + Basic RAG evaluation
-│   ├── ingest_chroma.py                     # build persistent ChromaDB
-│   ├── check_persist.py                     # verify vector DB persistence
-│   ├── query_simple_rag.py                  # simple RAG single-query demo
-│   ├── logging_config.py                    # suppress telemetry/log noise
-│   └── run_assignment4_tests.py             # older assignment4 test helper
-│
-├── build_relevance_data.py                  # convert relevance dataset to LoRA text format
-├── fine_tune_relevance.py                   # LoRA fine-tuning for relevance grading
-├── generate_relevance_dataset.py            # auto-generate relevance yes/no dataset
-├── test_relevance_base.py                   # evaluate base small model on relevance task
-├── test_relevance_finetuned.py              # evaluate LoRA model on relevance task
-├── train_relevance.jsonl                    # generated relevance dataset
-├── test_relevance.jsonl                     # generated relevance dataset
-├── train_relevance_lora.jsonl               # LoRA-formatted train data
-├── test_relevance_lora.jsonl                # LoRA-formatted test data
-│
-├── Stitching_sample_outputs.md              # final comparison document
-├── requirements.txt
-├── README.md
-├── .env                                     # API key/config (not committed)
-└── .gitignore
-```
-
-This structure extends the Assignment 1 RAG repo with LoRA training/evaluation files from Assignment 3 and the advanced multi-agent RAG system from Assignment 4.  
-
----
-
-## 5. Environment Setup
-
-### 5.1 Create and activate a virtual environment
-
-Windows PowerShell:
-
-```bash
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-### 5.2 Install dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-This matches the general setup pattern used across Assignments 1, 3, and 4.  
-
----
-
-## 6. Required `.env` File
-
-Create a `.env` file in the project root:
-
-```env
-OPENAI_API_KEY=YOUR_KEY_HERE
-OPENAI_MODEL=gpt-4o-mini
-OPENAI_EMBEDDING_MODEL=text-embedding-3-small
-CHROMA_COLLECTION=guardian_env_news_v1
-ANONYMIZED_TELEMETRY=False
-CHROMA_TELEMETRY=False
-CHROMA_COLLECTION=guardian_env_news_v1
-CHROMA_DIR=chroma_db
-```
-
-### Notes
-
-* Do **not** commit `.env`
-* The embedding model must stay consistent between **ingest** and **query**
-* `CHROMA_COLLECTION` should remain the same across all Chroma-related scripts
-
-The Assignment 1 README already emphasized using the same embedding model and consistent collection name when working with Chroma.
-
----
-
-## 7. Dataset and ChromaDB Generation
-
-### 7.1 Dataset
-Download the dataset
-
-Download from Kaggle:
-
-Guardian environment-related news:
-https://www.kaggle.com/datasets/beridzeg45/guardian-environment-related-news
-
-Place the CSV file here:
+Place the source dataset at:
 
 ```text
 data/guardian_environment_news.csv
 ```
 
-The project uses a Guardian environment-related news dataset filtered to late 2023 / early 2024. This was the core dataset used to build the RAG system in Assignment 1.
+## How the Pipeline Works
 
-### 7.2 Build ChromaDB
+### 1. Query Rewriting
 
-Run:
+The first stage transforms the user's question into a concise search-oriented query while preserving important constraints such as topic, time, and location.
 
-```bash
-python src/ingest_chroma.py
-```
+This separates conversational user input from the representation used for semantic retrieval.
 
-This script:
+### 2. Persistent Vector Retrieval
 
-* loads and filters the dataset
-* chunks the articles
-* embeds the chunks with `text-embedding-3-small`
-* stores them in a **persistent local Chroma database**
+The rewritten query is used to retrieve the top candidate chunks from the persistent ChromaDB collection.
 
-Expected output includes chunk counts and confirmation that vectors were inserted into the `guardian_env_news_v1` collection. Assignment 1 documentation describes this ingest flow and the use of persistent Chroma storage.
+The same embedding model and collection configuration are shared between ingestion and querying so the stored vectors remain reusable across runs.
 
-### 7.3 Verify persistence
+### 3. Document Relevance Grading
 
-Run:
+Retrieval similarity alone does not guarantee that a document is useful for answering the original question.
 
-```bash
-python src/check_persist.py
-```
+Each retrieved document therefore passes through a separate relevance grader.
 
-This checks that the Chroma database persists correctly and that vectors can be reloaded later. Assignment 1 explicitly included this persistence verification step.
+The system supports two grading modes.
 
----
+#### General-Purpose LLM Grader
 
-## 8. Python Files and Their Roles
+A general-purpose LLM evaluates each `(question, document)` pair and decides whether the document should be retained.
 
-### Core RAG / Retrieval files
+This provides a flexible relevance judgment without additional model training.
 
-* `src/ingest_chroma.py`
+#### LoRA Fine-Tuned Grader
 
-  * creates the persistent vector DB
-* `src/check_persist.py`
+The alternative grader uses:
 
-  * verifies Chroma persistence
-* `src/query_simple_rag.py`
+* **Base model:** `HuggingFaceTB/SmolLM2-360M-Instruct`
+* **Fine-tuning:** LoRA with PEFT
+* **Input:** `(question, document)`
+* **Output:** `yes` / `no`
 
-  * single-query simple RAG demo
-* `src/base_llm_basic_RAG.py`
+A relevance dataset is generated from the retrieval corpus and transformed into the format used for LoRA training.
 
-  * evaluates **Base LLM** and **Basic RAG**
+The fine-tuned model is then inserted into the same pipeline as a drop-in replacement for the general-purpose LLM grader.
 
-### Advanced RAG files
+### 4. Grounded Answer Generation
 
-* `src/assignment4_multi_agent_rag.py`
+Only documents retained by the relevance-grading stage are supplied to the final answer generator.
 
-  * main advanced multi-agent RAG pipeline
-  * supports:
+The generation prompt instructs the model to answer using the retrieved excerpts rather than relying on unsupported external information.
 
-    * base grader
-    * LoRA grader
+The pipeline also includes fallback behavior for cases where relevance grading removes all retrieved candidates, preventing the workflow from failing solely because the filtering stage is too restrictive.
 
-### LoRA relevance-grading files
+## LoRA Relevance Classifier
 
-* `generate_relevance_dataset.py`
+The LoRA component is intentionally used for a **narrow classification task rather than long-form generation**.
 
-  * generates `question + document -> yes/no` dataset from Chroma
-* `build_relevance_data.py`
-
-  * converts raw relevance data into text format for LoRA training
-* `fine_tune_relevance.py`
-
-  * fine-tunes SmolLM2 with LoRA on relevance labels
-* `test_relevance_base.py`
-
-  * evaluates the untuned small model on the relevance task
-* `test_relevance_finetuned.py`
-
-  * evaluates the fine-tuned LoRA model on the relevance task
-
-### Utility / project files
-
-* `src/logging_config.py`
-
-  * suppresses Chroma/OpenTelemetry noise
-* `Stitching_sample_outputs.md`
-
-  * final qualitative comparison document
-* `README.md`
-
-  * project documentation
-
----
-
-## 9. Recommended Run Order
-
-This is the recommended full run order for reproducing the entire project.
-
-### Step 1 — Set up environment
-
-```bash
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
-
-### Step 2 — Build the vector DB
-
-```bash
-python src/ingest_chroma.py
-python src/check_persist.py
-```
-
-### Step 3 — Run Base LLM and Basic RAG evaluation
-
-```bash
-python src/base_llm_basic_RAG.py
-```
-
-### Step 4 — Generate relevance dataset for LoRA
-
-```bash
-python generate_relevance_dataset.py
-python build_relevance_data.py
-```
-
-### Step 5 — Fine-tune LoRA relevance grader
-
-```bash
-python fine_tune_relevance.py
-```
-
-### Step 6 — Evaluate base vs fine-tuned relevance classifier
-
-```bash
-python test_relevance_base.py
-python test_relevance_finetuned.py
-```
-
-### Step 7 — Run advanced RAG with base grader
-
-```bash
-python src/assignment4_multi_agent_rag.py --mode base
-```
-
-### Step 8 — Run advanced RAG with LoRA grader
-
-```bash
-python src/assignment4_multi_agent_rag.py --mode lora
-```
-
-This sequence naturally reflects how the project builds from Assignment 1 to Assignment 4. Assignment 1 established simple RAG and evaluation; Assignment 3 established LoRA fine-tuning; Assignment 4 established the multi-agent graph; the final stitching project combines them.  
-
----
-
-## 10. Commands for Main Scripts
-
-### Build Chroma
-
-```bash
-python src/ingest_chroma.py
-```
-
-### Check persistence
-
-```bash
-python src/check_persist.py
-```
-
-### Simple RAG demo
-
-```bash
-python src/query_simple_rag.py
-```
-
-### Base LLM + Basic RAG evaluation
-
-```bash
-python src/base_llm_basic_RAG.py
-```
-
-### Generate relevance dataset
-
-```bash
-python generate_relevance_dataset.py
-```
-
-### Convert relevance data for LoRA
-
-```bash
-python build_relevance_data.py
-```
-
-### Fine-tune LoRA
-
-```bash
-python fine_tune_relevance.py
-```
-
-### Evaluate base relevance classifier
-
-```bash
-python test_relevance_base.py
-```
-
-### Evaluate LoRA relevance classifier
-
-```bash
-python test_relevance_finetuned.py
-```
-
-### Run advanced RAG (base grader)
-
-```bash
-python src/assignment4_multi_agent_rag.py --mode base
-```
-
-### Run advanced RAG (LoRA grader)
-
-```bash
-python src/assignment4_multi_agent_rag.py --mode lora
-```
-
----
-
-## 11. Output Files
-
-### ChromaDB outputs
-
-Produced by:
-
-```bash
-python src/ingest_chroma.py
-```
-
-Files/folders:
-
-* `chroma_db/`
-* `chroma.sqlite3`
-* internal Chroma files
-
-Content:
-
-* persistent vector database of embedded news chunks
-
----
-
-### Base LLM + Basic RAG outputs
-
-Produced by:
-
-```bash
-python src/base_llm_basic_RAG.py
-```
-
-Files:
-
-* `outputs/base_llm_basic_RAG_outputs.md`
-* `outputs/base_llm_basic_RAG_outputs.jsonl`
-
-Content:
-
-* same evaluation questions
-* Base LLM answers
-* Basic RAG retrieved chunks
-* Basic RAG answers
-
----
-
-### LoRA adapter outputs
-
-Produced by:
-
-```bash
-python fine_tune_relevance.py
-```
-
-Folder:
-
-* `outputs/smollm2-relevance-lora/`
-
-Content:
-
-* LoRA adapter weights
-* tokenizer files
-* PEFT config
-* training checkpoints (if saved)
-
-This extends the LoRA fine-tuning workflow described in Assignment 3, but for relevance grading instead of emotion classification.
-
----
-
-### Advanced RAG outputs
-
-Produced by:
-
-```bash
-python src/assignment4_multi_agent_rag.py --mode base
-python src/assignment4_multi_agent_rag.py --mode lora
-```
-
-Files:
-
-* `outputs/assignment4_base_outputs_*.md`
-* `outputs/assignment4_base_outputs_*.jsonl`
-* `outputs/assignment4_lora_outputs_*.md`
-* `outputs/assignment4_lora_outputs_*.jsonl`
-
-Content:
-
-* rewritten query
-* retrieved chunk references
-* graded chunk references
-* final answer
-
----
-
-### Graph output
-
-Produced by:
-
-```bash
-python src/assignment4_multi_agent_rag.py ...
-```
-
-File:
-
-* `outputs/assignment4_graph.mmd`
-
-Content:
-
-* Mermaid graph of the multi-agent workflow
-
-Assignment 4 documentation already described the graph structure and the LangGraph state/node design.
-
----
-
-## 12. Evaluation Setup
-
-The final stitching project compares 4 systems on the same questions:
-
-1. **Base LLM**
-2. **Basic RAG**
-3. **Advanced RAG (base grader)**
-4. **Advanced RAG (LoRA grader)**
-
-This comparison is saved in:
+The relevance problem can be represented as:
 
 ```text
-Stitching_sample_outputs.md
+Question + Retrieved Document
+              ↓
+       Relevance Classifier
+              ↓
+           yes / no
 ```
 
-The qualitative comparison focuses on:
+This makes the task suitable for experimenting with a smaller specialized model.
 
-* answer grounding
-* retrieval quality
-* document filtering behavior
-* hallucination reduction
-* differences between base and LoRA grading
+The training workflow includes:
 
----
+```text
+Retrieved Corpus
+      ↓
+Generate Relevance Examples
+      ↓
+Build Training Format
+      ↓
+LoRA Fine-Tuning
+      ↓
+Evaluate Base Model
+      ↓
+Evaluate Fine-Tuned Model
+      ↓
+Integrate Grader into RAG Pipeline
+```
 
-## 13. Key Observations
+## Evaluation
+
+The project compares four configurations using the same environmental-news questions:
+
+| System                  | Retrieval | Relevance Filtering | Answer Generation   |
+| ----------------------- | --------- | ------------------- | ------------------- |
+| **Base LLM**            | —         | —                   | General-purpose LLM |
+| **Basic RAG**           | ChromaDB  | —                   | General-purpose LLM |
+| **Advanced RAG**        | ChromaDB  | LLM grader          | General-purpose LLM |
+| **Advanced RAG + LoRA** | ChromaDB  | Fine-tuned SmolLM2  | General-purpose LLM |
+
+The evaluation focuses primarily on qualitative behavior:
+
+* retrieval relevance;
+* document selection;
+* answer grounding;
+* hallucination behavior;
+* differences between general-purpose and task-specific relevance grading.
+
+Example comparisons are available in:
+
+```text
+evaluation_examples.md
+```
+
+## Key Findings
+
+The experiments highlighted several practical behaviors of multi-stage RAG systems.
 
 ### Base LLM
 
-* provides generic answers
-* may rely on outdated knowledge
-* lacks grounding in retrieved articles
+Without retrieval, answers can be generic or depend on model knowledge rather than the target news corpus.
 
 ### Basic RAG
 
-* improves factual grounding
-* provides chunk-based evidence
-* still depends heavily on raw retrieval quality
+Adding vector retrieval provides article-based context and improves grounding, but answer quality remains sensitive to the relevance of the raw retrieved chunks.
 
-### Advanced RAG (base grader)
+### Advanced RAG with LLM Grading
 
-* introduces query rewriting
-* filters retrieved chunks using an LLM-based grader
-* produces more structured and focused answers
+Introducing an explicit document-grading stage makes context selection more selective before generation and provides an inspectable intermediate relevance decision.
 
-### Advanced RAG (LoRA grader)
+### Advanced RAG with LoRA Grading
 
-* uses a task-specific fine-tuned relevance classifier
-* tends to be more conservative in document filtering
-* often produces more focused answers, but may remove partially useful context
+The fine-tuned relevance model tends to behave **more conservatively** when selecting documents.
 
----
+This can produce more focused context, but it also exposes an important tradeoff: aggressive filtering can remove partially useful evidence.
 
-## 14. Notes
+The experiments therefore suggest that relevance grading is not simply a binary improvement over retrieval alone—the behavior of the grader itself becomes an important part of overall RAG quality.
 
-* `.env` should never be committed
-* `.venv/` should not be committed
-* Chroma telemetry warnings may still appear in some environments but do not affect functionality
-* Use the same embedding model for ingest and query
-* Keep `CHROMA_COLLECTION` consistent across scripts
+## Design Decisions and Tradeoffs
 
-These reproducibility notes are consistent with the Assignment 1 guidance around Chroma usage and persistent retrieval.
+### Retrieval vs. Relevance Grading
 
----
+Vector similarity is useful for finding candidate documents, but semantic similarity and answer relevance are not identical.
 
-## 15. Conclusion
+The architecture therefore treats retrieval and relevance judgment as separate stages rather than expecting the vector database to make the complete context-selection decision.
 
-This final stitching project demonstrates how a basic RAG system can be extended into an **advanced agentic RAG workflow** by combining:
+### General-Purpose LLM vs. Specialized Small Model
 
-* vector retrieval
-* prompt engineering ideas
-* LoRA fine-tuning
-* multi-agent coordination
+A general-purpose LLM provides flexible relevance judgments but uses a much more capable model for a constrained binary task.
 
-The final system shows that a **LoRA fine-tuned relevance agent** can meaningfully change document selection behavior inside an advanced RAG pipeline, leading to more focused and better-grounded answers.
+The LoRA experiment asks whether that narrow responsibility can instead be assigned to a smaller task-specific model.
 
+The goal is not to replace the generation model, but to specialize one component of the larger workflow.
 
+### LoRA vs. Full Fine-Tuning
+
+The relevance task only requires a structured `yes/no` decision. LoRA allows the small base model to be adapted to this task without performing full-parameter fine-tuning.
+
+This keeps the relevance classifier lightweight while still allowing task-specific adaptation.
+
+### Filtering Strictness
+
+More aggressive document filtering is not always better.
+
+A conservative grader may reduce irrelevant context while simultaneously discarding documents containing partially useful evidence. The pipeline therefore includes fallback handling for cases where no retrieved documents survive grading.
+
+This was one of the main practical tradeoffs observed while developing and testing the system.
+
+## Efficiency Considerations
+
+The architecture separates tasks by complexity rather than relying on the same general-purpose LLM for every stage.
+
+- **Persistent retrieval**: ChromaDB stores document embeddings locally, allowing the vector index to be reused across queries without rebuilding the knowledge base.
+- **Task-specific grading**: The LoRA path uses a 360M-parameter model for the constrained yes/no relevance task, exploring whether a lightweight specialized model can take over work otherwise handled by a general-purpose LLM.
+- **Selective generation context**: Relevance filtering reduces the amount of retrieved context passed to the final answer-generation stage.
+
+The current project does not benchmark end-to-end latency or inference cost, so these are architectural efficiency considerations rather than measured performance improvements. Measuring latency and cost across grading strategies is part of the planned evaluation work.
+
+## Repository Structure
+
+```text
+.
+├── chroma_db/                       # persistent local ChromaDB
+├── data/
+│   └── guardian_environment_news.csv
+│
+├── outputs/                         # generated evaluations and model outputs
+│   └── smollm2-relevance-lora/      # saved LoRA adapter
+│
+├── src/
+│   ├── advanced_rag_pipeline.py     # advanced RAG pipeline
+│   ├── evaluate_rag_baselines.py    # Base LLM + Basic RAG evaluation
+│   ├── ingest_chroma.py             # build persistent vector database
+│   ├── check_chroma_persistence.py  # verify persistence
+│   ├── simple_rag.py                # simple RAG baseline
+│   ├── logging_config.py            # logging configuration
+│   └── run_rag_tests.py             # pipeline test runner
+│
+├── generate_relevance_dataset.py    # generate relevance examples
+├── build_relevance_data.py          # prepare LoRA training format
+├── fine_tune_relevance.py           # LoRA fine-tuning
+├── test_relevance_base.py           # evaluate untuned relevance model
+├── test_relevance_finetuned.py      # evaluate fine-tuned relevance model
+│
+├── train_relevance.jsonl
+├── test_relevance.jsonl
+├── train_relevance_lora.jsonl
+├── test_relevance_lora.jsonl
+│
+├── evaluation_examples.md
+├── requirements.txt
+├── README.md
+└── .gitignore
+```
+
+## Tech Stack
+
+**LLM / NLP**
+
+* OpenAI API
+* Hugging Face Transformers
+* PEFT / LoRA
+* SmolLM2
+
+**RAG / Orchestration**
+
+* LangChain
+* LangGraph
+* ChromaDB
+* OpenAI embeddings
+
+**Engineering**
+
+* Python
+* persistent vector storage
+* structured model outputs
+* environment-based configuration
+* automated pipeline testing
+
+## Setup
+
+### 1. Create a virtual environment
+
+```bash
+python -m venv .venv
+```
+
+Windows PowerShell:
+
+```bash
+.\.venv\Scripts\Activate.ps1
+```
+
+### 2. Install dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 3. Configure environment variables
+
+Create `.env` in the project root:
+
+```env
+OPENAI_API_KEY=YOUR_KEY_HERE
+OPENAI_MODEL=gpt-4o-mini
+OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+
+CHROMA_COLLECTION=guardian_env_news_v1
+CHROMA_DIR=chroma_db
+
+ANONYMIZED_TELEMETRY=False
+CHROMA_TELEMETRY=False
+```
+
+Do **not** commit `.env` or API credentials.
+
+The embedding model and Chroma collection must remain consistent between ingestion and querying.
+
+## Running the Project
+
+### Build the persistent vector database
+
+```bash
+python src/ingest_chroma.py
+```
+
+### Verify ChromaDB persistence
+
+```bash
+python src/check_chroma_persistence.py
+```
+
+### Run the simple RAG baseline
+
+```bash
+python src/simple_rag.py
+```
+
+### Evaluate Base LLM and Basic RAG
+
+```bash
+python src/evaluate_rag_baselines.py
+```
+
+### Generate relevance-training examples
+
+```bash
+python generate_relevance_dataset.py
+python build_relevance_data.py
+```
+
+### Fine-tune the relevance grader
+
+```bash
+python fine_tune_relevance.py
+```
+
+### Evaluate the base and fine-tuned relevance models
+
+```bash
+python test_relevance_base.py
+python test_relevance_finetuned.py
+```
+
+### Run Advanced RAG with the general-purpose LLM grader
+
+```bash
+python src/advanced_rag_pipeline.py --mode base
+```
+
+### Run Advanced RAG with the LoRA grader
+
+```bash
+python src/advanced_rag_pipeline.py --mode lora
+```
+
+## Future Work
+
+The current evaluation is primarily qualitative. Natural extensions include:
+
+* adding quantitative retrieval and answer-quality evaluation;
+* benchmarking the LoRA grader against stronger reranking or cross-encoder baselines;
+* measuring latency and inference cost across different relevance-grading strategies.
+
+These experiments would make it possible to quantify the tradeoff between retrieval quality, filtering behavior, model size, and inference efficiency.
+
+## Project Background
+
+This project was developed as a final project for **Northwestern University's MLDS 424 course**.
+
+It integrates work on retrieval-augmented generation, prompt engineering, model fine-tuning, and multi-stage LLM orchestration into a single end-to-end system.
+
+The project evolved from a simple persistent RAG baseline into a modular workflow where retrieval, relevance judgment, and generation can be evaluated and modified independently.
